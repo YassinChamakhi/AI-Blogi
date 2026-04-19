@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medium Pro Editor - Bug Fix</title>
+    <style>
+        :root {
+            --accent: #a83a12;
+            --dark-bg: #292929;
+            --border: #e0e0e0;
+            --drag-bg: #f9f9f9;
+        }
+
+        body {
+            font-family: "Charter", Georgia, serif;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            padding-top: 100px;
+            background: #fff;
+            color: #292929;
+        }
+
+        .editor-container {
+            width: 100%;
+            max-width: 740px;
+            padding: 0 50px;
+            position: relative;
+        }
+
+        [contenteditable] { outline: none; }
+        .body-input { font-size: 21px; line-height: 1.58; min-height: 600px; }
+        .body-input p { margin: 0 0 1em 0; min-height: 1.58em; position: relative; cursor: text; }
+
+        .body-input p.dragging { opacity: 0.4; background: var(--drag-bg); outline: 1px dashed var(--accent); }
+
+        [data-placeholder]:empty:before { content: attr(data-placeholder); color: #b3b3b1; pointer-events: none; }
+
+        /* --- Bubble Menu --- */
+        #bubbleMenu {
+            position: absolute;
+            background: var(--dark-bg);
+            border-radius: 4px;
+            display: none;
+            align-items: center;
+            padding: 6px;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+        
+        #bubbleMenu::after {
+            content: ""; position: absolute; bottom: -6px; left: 50%;
+            transform: translateX(-50%); border-left: 6px solid transparent;
+            border-right: 6px solid transparent; border-top: 6px solid var(--dark-bg);
+        }
+
+        .bubble-btn { background: none; border: none; color: #fff; padding: 5px 10px; cursor: pointer; font-size: 16px; }
+        .divider { width: 1px; height: 20px; background: #555; margin: 0 5px; }
+
+        /* --- Side Plus Tool --- */
+        #sideTool {
+            position: absolute;
+            left: -10px; 
+            display: none;
+            align-items: center;
+            height: 36px;
+            z-index: 100;
+            pointer-events: none; /* Allows clicks to pass through to editor unless button is hit */
+        }
+
+        .btn-circle {
+            width: 34px; height: 34px; border-radius: 50%;
+            background: #fff; border: 1px solid #ccc;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; padding: 0; transition: all 0.2s ease;
+            color: #292929;
+            pointer-events: auto; /* Re-enable for the actual buttons */
+        }
+
+        .toggle-icon { transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .is-open .toggle-icon { transform: rotate(135deg); }
+
+        .menu-items {
+            display: flex; gap: 10px; margin-left: 20px;
+            opacity: 0; transform: translateX(-15px);
+            transition: 0.2s ease; pointer-events: none;
+        }
+        .is-open .menu-items { opacity: 1; transform: translateX(0); pointer-events: auto; }
+        
+        .accent-tool { border-color: #ccc; color: var(--accent); }
+        .accent-tool:hover { border-color: var(--accent); }
+
+        svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
+    </style>
+</head>
+<body>
+
+    <div class="editor-container" id="container">
+        <div id="sideTool">
+            <div id="wrapper" style="display: flex; align-items: center;">
+                <button class="btn-circle" id="plusBtn">
+                    <svg class="toggle-icon" width="22" height="22" viewBox="0 0 24 24">
+                        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                    </svg>
+                </button>
+                <div class="menu-items">
+                    <button class="btn-circle accent-tool"><svg width="18" height="18" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></button>
+                    <button class="btn-circle accent-tool"><svg width="18" height="18" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9l5 3-5 3V9z" fill="currentColor"/></svg></button>
+                    <button class="btn-circle accent-tool"><svg width="18" height="18" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></button>
+                    <button class="btn-circle accent-tool"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M16 18a4 4 0 000-8M8 6a4 4 0 000 8"/></svg></button>
+                    <button class="btn-circle accent-tool"><svg width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/><circle cx="5" cy="12" r="1" fill="currentColor"/></svg></button>
+                </div>
+            </div>
+        </div>
+
+        <div id="bubbleMenu">
+            <button class="bubble-btn" onmousedown="exec('bold', event)"><b>B</b></button>
+            <button class="bubble-btn" onmousedown="exec('italic', event)"><i>i</i></button>
+            <button class="bubble-btn">🔗</button>
+            <div class="divider"></div>
+            <button class="bubble-btn" style="font-size: 18px;">T</button>
+            <button class="bubble-btn" style="font-weight: 800;">T</button>
+        </div>
+
+        <div class="body-input" id="editor" contenteditable="true" data-placeholder="Tell your story...">
+            <p><br></p>
+        </div>
+    </div>
+
+    <script>
+        const editor = document.getElementById('editor');
+        const container = document.getElementById('container');
+        const sideTool = document.getElementById('sideTool');
+        const plusBtn = document.getElementById('plusBtn');
+        const wrapper = document.getElementById('wrapper');
+        const bubbleMenu = document.getElementById('bubbleMenu');
+
+        let lastPos = { offset: 0, node: null };
+
+        // FIX: Re-focus the editor when clicking the plus button
+        plusBtn.onmousedown = (e) => {
+            e.preventDefault(); // Prevents loss of focus
+        };
+
+        plusBtn.onclick = (e) => { 
+            wrapper.classList.toggle('is-open'); 
+            // Ensures the cursor stays active in the paragraph
+            editor.focus();
+        };
+
+        function exec(cmd, e) {
+            e.preventDefault();
+            document.execCommand(cmd, false, null);
+        }
+
+        function updateUI() {
+            const sel = window.getSelection();
+            if (!sel.rangeCount) return;
+
+            const range = sel.getRangeAt(0);
+            const rect = range.getBoundingClientRect();
+            const containerRect = container.getBoundingClientRect();
+
+            // Auto-reset when moving cursor
+            if (sel.anchorOffset !== lastPos.offset || sel.anchorNode !== lastPos.node) {
+                if (wrapper.classList.contains('is-open')) {
+                   wrapper.classList.remove('is-open');
+                }
+                lastPos = { offset: sel.anchorOffset, node: sel.anchorNode };
+            }
+
+            // Bubble Menu
+            if (!sel.isCollapsed && editor.contains(sel.anchorNode)) {
+                bubbleMenu.style.display = 'flex';
+                const centerRel = rect.left - containerRect.left + (rect.width / 2);
+                bubbleMenu.style.left = (centerRel - (bubbleMenu.offsetWidth / 2)) + 'px';
+                bubbleMenu.style.top = (rect.top - containerRect.top - 65) + 'px';
+                sideTool.style.display = 'none';
+                return;
+            } else {
+                bubbleMenu.style.display = 'none';
+            }
+
+            // Side Tool (Empty lines)
+            let node = sel.anchorNode;
+            while (node && node.parentNode !== editor) { node = node.parentNode; }
+
+            if (node && node.nodeType === 1 && node.textContent.trim() === "" && sel.isCollapsed) {
+                const nodeRect = node.getBoundingClientRect();
+                sideTool.style.display = 'flex';
+                const lineCenter = (nodeRect.top - containerRect.top) + (nodeRect.height / 2);
+                sideTool.style.top = (lineCenter - (sideTool.offsetHeight / 2)) + 'px';
+            } else {
+                sideTool.style.display = 'none';
+            }
+        }
+
+        // Drag and Drop Logic
+        editor.addEventListener('dragstart', (e) => { if (e.target.tagName === 'P') e.target.classList.add('dragging'); });
+        editor.addEventListener('dragend', (e) => { if (e.target.tagName === 'P') { e.target.classList.remove('dragging'); updateUI(); } });
+        editor.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            const dragging = document.querySelector('.dragging');
+            const afterElement = getDragAfterElement(editor, e.clientY);
+            if (afterElement == null) editor.appendChild(dragging);
+            else editor.insertBefore(dragging, afterElement);
+        });
+
+        function getDragAfterElement(container, y) {
+            const draggables = [...container.querySelectorAll('p:not(.dragging)')];
+            return draggables.reduce((closest, child) => {
+                const box = child.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2;
+                if (offset < 0 && offset > closest.offset) return { offset, element: child };
+                else return closest;
+            }, { offset: Number.NEGATIVE_INFINITY }).element;
+        }
+
+        editor.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                setTimeout(() => {
+                    document.execCommand('formatBlock', false, 'p');
+                    editor.querySelectorAll('p').forEach(p => p.setAttribute('draggable', 'true'));
+                    updateUI();
+                }, 0);
+            }
+        });
+
+        document.addEventListener('selectionchange', updateUI);
+        window.onload = () => {
+            editor.querySelectorAll('p').forEach(p => p.setAttribute('draggable', 'true'));
+            updateUI();
+        };
+    </script>
+</body>
+</html>
