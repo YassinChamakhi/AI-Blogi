@@ -10,6 +10,18 @@ define('DB_PASS', '');
 // App time zone (update to match your locale, e.g. 'Africa/Casablanca')
 define('APP_TIMEZONE', 'UTC');
 
+// NVIDIA AI API key 
+define('NVIDIA_API_KEY', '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');
+define('NVIDIA_TEXT_MODEL', 'meta/llama-3.3-70b-instruct');
+define('NVIDIA_TEXT_URL',   'https://integrate.api.nvidia.com/v1/chat/completions');
+
+
+define('NVIDIA_IMG_MODEL', 'black-forest-labs/flux.1-schnell');
+define('NVIDIA_IMG_URL',   'https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell');
+
+
+
+
 // ─────────────────────────────────────────────
 //  PDO Connection
 // ─────────────────────────────────────────────
@@ -52,6 +64,7 @@ $pdo->exec("
         password   VARCHAR(255) NOT NULL,
         role       ENUM('admin','user') NOT NULL DEFAULT 'user',
         status     ENUM('active','pending','disabled') NOT NULL DEFAULT 'pending',
+        avatar     VARCHAR(255) NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -76,7 +89,7 @@ $pdo->exec("
         name       VARCHAR(100) NOT NULL,
         email      VARCHAR(150) NOT NULL,
         message    TEXT NOT NULL,
-        approved   TINYINT(1) DEFAULT 0,
+        approved   TINYINT(1) DEFAULT 1,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
     );
@@ -128,6 +141,9 @@ if (!columnExists($pdo, 'users', 'role')) {
 if (!columnExists($pdo, 'users', 'status')) {
     $pdo->exec("ALTER TABLE users ADD COLUMN status ENUM('active','pending','disabled') NOT NULL DEFAULT 'pending'");
 }
+if (!columnExists($pdo, 'users', 'avatar')) {
+    $pdo->exec("ALTER TABLE users ADD COLUMN avatar VARCHAR(255) NULL");
+}
 $pdo->exec("UPDATE users SET role = 'admin', status = 'active' WHERE role = 'admin'");
 
 $pdo->exec("CREATE TABLE IF NOT EXISTS favorites (
@@ -151,6 +167,8 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS post_views (
     UNIQUE KEY unique_view_session (post_id, session_id),
     FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
 )");
+
+$pdo->exec("UPDATE comments SET approved = 1 WHERE approved = 0");
 
 // ─────────────────────────────────────────────
 //  Helper functions
@@ -204,4 +222,23 @@ function requireAdmin(): void {
         header('Location: /login.php');
         exit;
     }
+}
+
+function appBaseUrl(): string {
+    $https  = $_SERVER['HTTPS'] ?? '';
+    $scheme = ($https && $https !== 'off') ? 'https' : 'http';
+    $host   = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $script = $_SERVER['SCRIPT_NAME'] ?? '';
+    $dir    = rtrim(str_replace('\\', '/', dirname($script)), '/');
+    if (substr($dir, -6) === '/admin') $dir = substr($dir, 0, -6);
+    return $scheme . '://' . $host . $dir;
+}
+
+function imageUrl(?string $path): string {
+    $path = trim((string)$path);
+    if ($path === '') return '';
+    if (preg_match('~^https?://~i', $path)) return $path;
+    $base = appBaseUrl();
+    if ($path[0] === '/') return $base . $path;
+    return $base . '/' . ltrim($path, '/');
 }

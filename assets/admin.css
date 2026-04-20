@@ -123,6 +123,7 @@
   flex-shrink: 0;
   transition: background .18s;
 }
+.nav-icon svg { width: 16px; height: 16px; }
 .sidebar-nav a.active .nav-icon { background: rgba(200,75,30,.35); }
 
 .logout-link { color: rgba(255,120,100,.5) !important; }
@@ -193,7 +194,15 @@
   box-shadow: var(--shadow-sm);
 }
 .stat-card.stat-alert { border-color: var(--accent); background: #fff8f5; }
-.stat-icon { font-size: 2rem; }
+.stat-icon {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+.stat-icon svg { width: 26px; height: 26px; }
 .stat-num  { display: block; font-family: var(--f-display); font-size: 2rem; font-weight: 900; line-height: 1; }
 .stat-label { display: block; font-size: .8rem; color: var(--mid); margin-top: .25rem; }
 

@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $chk->execute($pr);
         if ($chk->fetch()) $slug .= '-' . time();
 
-        $ret = $isAdminUser ? 'index.php' : 'create.php';
+        $ret = '../index.php';
         if ($isEdit) {
             $pdo->prepare("UPDATE posts SET title=:t,slug=:s,excerpt=:e,content=:c,category=:cat,image=:img,updated_at=NOW() WHERE id=:id")
                 ->execute([':t'=>$title,':s'=>$slug,':e'=>$excerpt,':c'=>$content,':cat'=>$category,':img'=>$image,':id'=>$post['id']]);
@@ -96,7 +96,12 @@ $cats      = $pdo->query("SELECT DISTINCT category FROM posts WHERE category!=''
 
 <style>
 /* ── page chrome ───────────────────────────────────────── */
-.admin-body { background: #f0ede6; }
+.admin-body { background: #f0ede6; display: block; }
+.admin-main {
+  margin: 0 auto;
+  max-width: 1100px;
+  padding: 2.25rem 1.5rem 3rem;
+}
 
 /* ── topbar ────────────────────────────────────────────── */
 .admin-topbar {
@@ -157,7 +162,7 @@ $cats      = $pdo->query("SELECT DISTINCT category FROM posts WHERE category!=''
   font-size: .88rem;
 }
 
-/* ── editor grid ───────────────────────────────────────── */
+/* ── editor layout ─────────────────────────────────────── */
 .post-editor {
   display: grid;
   grid-template-columns: 1fr 292px;
@@ -463,46 +468,79 @@ $cats      = $pdo->query("SELECT DISTINCT category FROM posts WHERE category!=''
   .post-editor { grid-template-columns: 1fr; }
   .editor-sidebar { position: static; }
 }
+
+/* ── AI button base ──────────────────────────────────────────── */
+.ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .72rem;
+  font-family: var(--f-body);
+  font-weight: 500;
+  padding: .3rem .75rem;
+  border-radius: 8px;
+  border: 1.5px solid rgba(200,75,30,.3);
+  background: rgba(200,75,30,.06);
+  color: var(--accent);
+  cursor: pointer;
+  transition: all .18s;
+  letter-spacing: .01em;
+  white-space: nowrap;
+}
+.ai-btn:hover:not(:disabled) {
+  background: rgba(200,75,30,.12);
+  border-color: var(--accent);
+}
+.ai-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.ai-btn-full { width: 100%; justify-content: center; }
+ 
+/* ── Spinner ─────────────────────────────────────────────────── */
+.ai-spin {
+  display: inline-block;
+  width: 11px; height: 11px;
+  border: 2px solid rgba(200,75,30,.25);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: aiSpin .6s linear infinite;
+}
+@keyframes aiSpin { to { transform: rotate(360deg); } }
+ 
+/* ── Title suggestion dropdown ───────────────────────────────── */
+.ai-title-wrap { position: relative; margin-top: .5rem; display: flex; justify-content: flex-end; }
+.ai-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 200;
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.1);
+  min-width: 320px;
+  max-width: 480px;
+  overflow: hidden;
+}
+.ai-menu.open { display: block; }
+.ai-menu-item {
+  padding: .7rem 1rem;
+  font-size: .87rem;
+  color: var(--ink);
+  cursor: pointer;
+  border-bottom: 1px solid #f5f0eb;
+  transition: background .13s;
+  line-height: 1.4;
+}
+.ai-menu-item:last-child { border: none; }
+.ai-menu-item:hover { background: rgba(200,75,30,.05); color: var(--accent); }
 </style>
 </head>
 <body class="admin-body">
 
-<!-- dark sidebar -->
-<aside class="admin-sidebar">
-    <div class="sidebar-logo">
-        Blog<span>i</span>
-        <div class="sidebar-logo-sub">Admin Panel</div>
-    </div>
-    <nav class="sidebar-nav">
-        <div class="sidebar-nav-label">Content</div>
-        <?php if ($isAdminUser): ?>
-        <a href="index.php">
-            <span class="nav-icon">📊</span> Dashboard
-        </a>
-        <?php endif; ?>
-        <a href="create.php" class="<?= !$isEdit ? 'active' : '' ?>">
-            <span class="nav-icon">✏️</span> New Post
-        </a>
-        <a href="../index.php" target="_blank">
-            <span class="nav-icon">🌐</span> View Blog
-        </a>
-        <div class="sidebar-nav-divider"></div>
-        <div class="sidebar-nav-label">Account</div>
-        <a href="../profile.php">
-            <span class="nav-icon">👤</span> My Profile
-        </a>
-        <a href="../logout.php" class="logout-link">
-            <span class="nav-icon">🚪</span> Logout
-        </a>
-    </nav>
-    <div class="sidebar-user">
-        <div class="user-avatar"><?= mb_strtoupper(mb_substr($currentName, 0, 1)) ?></div>
-        <div class="sidebar-user-info">
-            <div class="sidebar-user-name"><?= htmlspecialchars($currentName) ?></div>
-            <div class="sidebar-user-role"><?= $isAdminUser ? 'Administrator' : 'Author' ?></div>
-        </div>
-    </div>
-</aside>
+<?php include '../includes/navbar.php'; ?>
 
 <div class="admin-main">
 
@@ -545,6 +583,11 @@ $cats      = $pdo->query("SELECT DISTINCT category FROM posts WHERE category!=''
                  placeholder="What's this post about?"
                  value="<?= htmlspecialchars($formData['title'] ?? '') ?>"
                  required autocomplete="off">
+                  <div class="ai-title-wrap">
+          <button type="button" id="ai-title-btn" class="ai-btn">✨ Suggest Titles</button>
+          <div id="ai-title-menu" class="ai-menu"></div>
+        </div>
+        <div id="ai-title-status" style="margin-top:.45rem;font-size:.75rem;color:#b0a89e;display:none;"></div>
         </div>
 
         <!-- Excerpt -->
@@ -555,6 +598,9 @@ $cats      = $pdo->query("SELECT DISTINCT category FROM posts WHERE category!=''
           </div>
           <textarea name="excerpt" class="fc-textarea" rows="2" maxlength="300"
                     placeholder="A short teaser that makes people want to read more…"><?= htmlspecialchars($formData['excerpt'] ?? '') ?></textarea>
+                     <div style="margin-top:.5rem;display:flex;justify-content:flex-end">
+            <button type="button" id="ai-summary-btn" class="ai-btn">✨ Generate from Content</button>
+          </div>
         </div>
 
         <!-- Content editor -->
@@ -564,6 +610,8 @@ $cats      = $pdo->query("SELECT DISTINCT category FROM posts WHERE category!=''
             <span class="ecf-wc" id="wordCount">0 words</span>
             <span class="ecf-dot"></span>
             <span id="readTime">~0 min read</span>
+            <button type="button" id="ai-grammar-btn" class="ai-btn">✨ Fix Grammar</button>
+            <span class="ecf-dot"></span>
             <div class="ecf-save">
               <span class="ecf-dot-live" id="saveDot"></span>
               <span id="saveLabel" style="color:var(--mid)">auto-save on</span>
@@ -573,7 +621,6 @@ $cats      = $pdo->query("SELECT DISTINCT category FROM posts WHERE category!=''
 
       </div>
 
-      <!-- ─── RIGHT: sidebar ─── -->
       <aside class="editor-sidebar">
 
         <!-- Publish -->
@@ -618,6 +665,7 @@ $cats      = $pdo->query("SELECT DISTINCT category FROM posts WHERE category!=''
         <div class="widget">
           <div class="widget-head"><span class="wh-ico">🖼</span> Cover Image</div>
           <div class="widget-body">
+            <button type="button" id="ai-image-btn" class="ai-btn ai-btn-full">✨ Generate Cover with AI</button>
             <div class="img-dz-wrap">
               <div class="img-dz" id="imgDropzone">
                 <input type="file" name="image_file" id="imageFileInput"
@@ -635,7 +683,7 @@ $cats      = $pdo->query("SELECT DISTINCT category FROM posts WHERE category!=''
             </div>
             <div class="img-preview <?= !empty($formData['image']) ? 'has-img' : '' ?>" id="imgPreview">
               <?php if (!empty($formData['image'])): ?>
-              <img src="<?= htmlspecialchars($formData['image']) ?>" alt="">
+              <img src="<?= htmlspecialchars(imageUrl($formData['image'])) ?>" alt="">
               <button type="button" class="img-rm" onclick="clearCoverImg()">×</button>
               <?php endif; ?>
             </div>
@@ -665,6 +713,8 @@ $cats      = $pdo->query("SELECT DISTINCT category FROM posts WHERE category!=''
 
 <script src="../assets/script.js"></script>
 <script src="../assets/editor.js"></script>
+<script src="../assets/ai_features.js"></script>
+
 <script>
 /* ── title → slug ─────────────────────────────────────── */
 const titleInput  = document.getElementById('titleInput');

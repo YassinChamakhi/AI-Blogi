@@ -44,6 +44,18 @@ let imgModal = {
   pendingFile : null,  // File object if chosen by file input
 };
 
+// Code modal state
+let codeModal = {
+  open: false,
+};
+
+// Video modal state
+let videoModal = {
+  open: false,
+};
+
+let lastRange = null;
+
 /* ─────────────────────────────────────────────────────────
    BOOT
 ───────────────────────────────────────────────────────── */
@@ -55,10 +67,13 @@ document.addEventListener('DOMContentLoaded', () => {
   injectStyles();
   buildDOM();
   buildModal();
+  buildCodeModal();
+  buildVideoModal();
   loadContent();
   wireEvents();
   setupSubmit();
   setupAutoSave();
+  setupBlockObservers();
 });
 
 /* ─────────────────────────────────────────────────────────
@@ -238,6 +253,156 @@ function buildModal() {
   wireModal();
 }
 
+function buildCodeModal() {
+  const m = document.createElement('div');
+  m.id = 'codeModal';
+  m.className = 'code-modal';
+  m.innerHTML = `
+    <div class="code-modal-backdrop" id="codeModalBackdrop"></div>
+    <div class="code-modal-box" role="dialog" aria-modal="true" aria-label="Insert code block">
+      <div class="code-modal-head">
+        <span class="code-modal-title">Insert Code Block</span>
+        <button class="code-modal-close" id="codeModalClose" type="button">✕</button>
+      </div>
+      <div class="code-modal-body">
+        <div class="code-chip-row" id="codeChipRow">
+          <button type="button" class="code-chip" data-lang="javascript">JavaScript</button>
+          <button type="button" class="code-chip" data-lang="python">Python</button>
+          <button type="button" class="code-chip" data-lang="php">PHP</button>
+          <button type="button" class="code-chip" data-lang="html">HTML</button>
+          <button type="button" class="code-chip" data-lang="css">CSS</button>
+          <button type="button" class="code-chip" data-lang="sql">SQL</button>
+          <button type="button" class="code-chip" data-lang="bash">Bash</button>
+          <button type="button" class="code-chip" data-lang="json">JSON</button>
+          <button type="button" class="code-chip" data-lang="typescript">TypeScript</button>
+          <button type="button" class="code-chip" data-lang="c">C</button>
+        </div>
+        <div class="code-custom-row">
+          <input type="text" id="codeCustomInput" placeholder="Custom language (e.g. go, rust)">
+          <button type="button" class="code-custom-btn" id="codeCustomInsert">Insert</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(m);
+  wireCodeModal();
+}
+
+function buildVideoModal() {
+  const m = document.createElement('div');
+  m.id = 'videoModal';
+  m.className = 'video-modal';
+  m.innerHTML = `
+    <div class="video-modal-backdrop" id="videoModalBackdrop"></div>
+    <div class="video-modal-box" role="dialog" aria-modal="true" aria-label="Insert video">
+      <div class="video-modal-head">
+        <span class="video-modal-title">Insert Video</span>
+        <button class="video-modal-close" id="videoModalClose" type="button">✕</button>
+      </div>
+      <div class="video-modal-body">
+        <label class="video-modal-label" for="videoUrlInput">Paste URL</label>
+        <input type="url" id="videoUrlInput" class="video-modal-input" placeholder="YouTube, Vimeo, or direct .mp4 URL">
+        <div class="video-modal-actions">
+          <button type="button" class="video-modal-btn" id="videoInsertBtn">Insert Video</button>
+        </div>
+        <div class="video-modal-hint">Supports YouTube/Vimeo links or direct video URLs (.mp4/.webm/.ogg).</div>
+      </div>
+    </div>`;
+  document.body.appendChild(m);
+  wireVideoModal();
+}
+
+function wireVideoModal() {
+  const modal    = $('videoModal');
+  const backdrop = $('videoModalBackdrop');
+  const closeBtn = $('videoModalClose');
+  const input    = $('videoUrlInput');
+  const insert   = $('videoInsertBtn');
+
+  function closeModal() {
+    modal.classList.remove('open');
+    videoModal.open = false;
+    input.value = '';
+  }
+
+  backdrop.addEventListener('click', closeModal);
+  closeBtn.addEventListener('click', closeModal);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+  });
+
+  insert.addEventListener('click', () => {
+    const url = (input.value || '').trim();
+    if (!url) return;
+    closeModal();
+    insertVideoFromUrl(url);
+  });
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      insert.click();
+    }
+  });
+}
+
+function openVideoModal() {
+  const modal = $('videoModal');
+  if (!modal) return;
+  saveSelection();
+  modal.classList.add('open');
+  videoModal.open = true;
+  $('videoUrlInput')?.focus();
+}
+
+function wireCodeModal() {
+  const modal    = $('codeModal');
+  const backdrop = $('codeModalBackdrop');
+  const closeBtn = $('codeModalClose');
+  const chipRow  = $('codeChipRow');
+  const custom   = $('codeCustomInput');
+  const insert   = $('codeCustomInsert');
+
+  function closeModal() {
+    modal.classList.remove('open');
+    codeModal.open = false;
+  }
+
+  backdrop.addEventListener('click', closeModal);
+  closeBtn.addEventListener('click', closeModal);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+  });
+
+  chipRow.addEventListener('click', e => {
+    const btn = e.target.closest('.code-chip');
+    if (!btn) return;
+    closeModal();
+    insertCodeWithLang(btn.dataset.lang || 'text');
+  });
+
+  insert.addEventListener('click', () => {
+    const lang = (custom.value || 'text').trim();
+    closeModal();
+    insertCodeWithLang(lang || 'text');
+  });
+
+  custom.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      insert.click();
+    }
+  });
+}
+
+function openCodeModal() {
+  const modal = $('codeModal');
+  if (!modal) return;
+  saveSelection();
+  modal.classList.add('open');
+  codeModal.open = true;
+  $('codeCustomInput')?.focus();
+}
+
 function wireModal() {
   const modal    = $('imgModal');
   const backdrop = $('imgModalBackdrop');
@@ -346,6 +511,7 @@ function wireModal() {
 }
 
 function openImageModal() {
+  saveSelection();
   $('imgModal').classList.add('open');
   // Restore focus to editor after modal closes
   $('imdUrlInput').focus();
@@ -422,8 +588,8 @@ function wireEvents() {
 
   /* ─ ② Insert actions ─ */
   noBlur($('acImg'),  () => { closeMenu(); openImageModal(); });
-  noBlur($('acYt'),   () => { closeMenu(); insertYouTube(); });
-  noBlur($('acCode'), () => { closeMenu(); insertCode(); });
+  noBlur($('acYt'),   () => { closeMenu(); openVideoModal(); });
+  noBlur($('acCode'), () => { closeMenu(); openCodeModal(); });
   noBlur($('acH2'),   () => { closeMenu(); cmd('formatBlock','h2'); ed.focus(); });
   noBlur($('acHr'),   () => { closeMenu(); injectHtml('<hr><p><br></p>'); });
 
@@ -446,10 +612,20 @@ function wireEvents() {
   /* ─ ④ Selection → bubble + side tool ─
      KEY FIX: position relative to scroll-adjusted root rect  */
   document.addEventListener('selectionchange', () => {
+    // Don't interfere when user is typing in a code-block textarea
+    if (document.activeElement?.classList?.contains('ec-ta')) { hideBubble(); return; }
+
     const sel = window.getSelection();
     if (!sel?.rangeCount) { hideBubble(); return; }
 
     const range = sel.getRangeAt(0);
+    if (isInsideEditor(sel.anchorNode)) saveSelection(range);
+
+    if (isInsideCodeBlock(sel.anchorNode)) {
+      hideBubble();
+      side.style.display = 'none';
+      return;
+    }
 
     // Reset side menu when cursor moves
     if (sel.anchorNode !== lastSelNode || sel.anchorOffset !== lastSelOff) {
@@ -479,12 +655,6 @@ function wireEvents() {
       side.style.display = 'none';
     }
   });
-
-  function isInsideEditor(node) {
-    let n = node;
-    while (n) { if (n === ed) return true; n = n.parentNode; }
-    return false;
-  }
 
   function hideBubble() { bubble.style.display = 'none'; }
 
@@ -571,6 +741,10 @@ function wireEvents() {
 
     if (!tgt || tgt === drag.src) return;
 
+    if (drag.dropTarget && drag.dropTarget !== tgt) {
+      drag.dropTarget.classList.remove('ed-drop-target');
+    }
+
     const rr   = root.getBoundingClientRect();
     const tgtR = tgt.getBoundingClientRect();
     const midY = tgtR.top + tgtR.height / 2;
@@ -586,6 +760,7 @@ function wireEvents() {
     // Store target info for drop
     drag.dropTarget  = tgt;
     drag.dropBefore  = e.clientY < midY;
+    drag.dropTarget.classList.add('ed-drop-target');
   }
 
   function onDragEnd() {
@@ -595,6 +770,7 @@ function wireEvents() {
     marker.style.display = 'none';
 
     // Perform reorder
+    if (drag.dropTarget) drag.dropTarget.classList.remove('ed-drop-target');
     if (drag.dropTarget && drag.src && drag.dropTarget !== drag.src) {
       if (drag.dropBefore) {
         ed.insertBefore(drag.src, drag.dropTarget);
@@ -616,12 +792,27 @@ function wireEvents() {
 
   /* ─ ⑥ Enter key → always <p> ─ */
   ed.addEventListener('keydown', e => {
+    // Code-block textareas handle their own keydown (Tab, Enter, etc.) with stopPropagation
     if (e.key === 'Enter') {
       setTimeout(() => { cmd('formatBlock','p'); fe('medEditorInput'); }, 0);
     }
   });
 
-  ed.addEventListener('input', () => fe('medEditorInput'));
+  ed.addEventListener('paste', e => {
+    if (e.target.tagName === 'TEXTAREA') return; // let code-block textarea handle it
+    const clip = e.clipboardData || window.clipboardData;
+    const text = clip?.getData('text/plain');
+    if (!text) return;
+    e.preventDefault();
+    const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    const html = lines.map(line => line.trim() ? `<p>${eh(line)}</p>` : '<p><br></p>').join('');
+    injectHtml(html);
+  });
+
+  ed.addEventListener('input', () => {
+    maybeOpenSlashMenu();
+    fe('medEditorInput');
+  });
 }
 
 /* ─────────────────────────────────────────────────────────
@@ -635,17 +826,433 @@ function insertYouTube() {
   injectHtml(`<div class="ed-yt"><iframe src="https://www.youtube.com/embed/${ea(id)}" frameborder="0" allowfullscreen></iframe></div><p><br></p>`);
 }
 
-function insertCode() {
-  const lang = (prompt('Language (javascript, php, python, html…):', 'javascript') || 'javascript').trim();
-  injectHtml(`<pre><code class="language-${ea(lang)}"> </code></pre><p><br></p>`);
+function insertVideoFromUrl(url) {
+  const yt = ytId(url);
+  if (yt) {
+    injectHtml(`<div class="ed-yt"><iframe src="https://www.youtube.com/embed/${ea(yt)}" frameborder="0" allowfullscreen></iframe></div><p><br></p>`);
+    return;
+  }
+  const vimeo = vimeoId(url);
+  if (vimeo) {
+    injectHtml(`<div class="ed-yt"><iframe src="https://player.vimeo.com/video/${ea(vimeo)}" frameborder="0" allowfullscreen></iframe></div><p><br></p>`);
+    return;
+  }
+  if (isVideoFile(url)) {
+    injectHtml(`<div class="ed-video"><video controls src="${ea(url)}"></video></div><p><br></p>`);
+    return;
+  }
+  showToast('Unsupported video URL.');
+}
+
+function insertCodeWithLang(lang) {
+  const safeLang = (lang || 'text').trim();
+  const uid = 'ecb-' + Date.now();
+  injectHtml(`<div class="ed-code-block" id="${uid}" data-lang="${ea(safeLang)}"></div><p><br></p>`);
   setTimeout(() => {
-    const code = $('medEditor')?.querySelector('pre:last-of-type code');
-    if (code) { code.contentEditable = 'true'; code.innerText = ''; code.focus(); }
-  }, 50);
+    const el = document.getElementById(uid);
+    if (!el) return;
+    el.removeAttribute('id');
+    buildCodeEditor(el, safeLang, '');
+    patchBlockRemovers($('medEditor'));
+  }, 60);
+}
+
+/* ─────────────────────────────────────────────────────────
+   CODE EDITOR WIDGET
+───────────────────────────────────────────────────────── */
+function buildCodeEditor(container, lang, initialCode) {
+  container.dataset.lang = lang;
+
+  container.innerHTML = `
+    <div class="ec-head">
+      <div class="ec-dots" aria-hidden="true">
+        <span class="ec-dot ec-dot-r"></span>
+        <span class="ec-dot ec-dot-y"></span>
+        <span class="ec-dot ec-dot-g"></span>
+      </div>
+      <span class="ec-lang">${eh(lang)}</span>
+      <div class="ec-head-actions">
+        <button type="button" class="ec-copy">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+          </svg>
+          Copy
+        </button>
+        <button type="button" class="ec-del" title="Remove block">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="ec-body">
+      <textarea class="ec-ta"
+        spellcheck="false" autocorrect="off" autocapitalize="off"
+        autocomplete="off" data-gramm="false"
+      >${eh(initialCode)}</textarea>
+      <pre class="ec-pre" aria-hidden="true"><code class="ec-hl language-${ea(lang)}"></code></pre>
+    </div>`;
+
+  const ta  = container.querySelector('.ec-ta');
+  const pre = container.querySelector('.ec-pre');
+  const hl  = container.querySelector('.ec-hl');
+
+  /* ── Highlighting ── */
+  function doHighlight(code) {
+    return SHL.highlight(code, lang);
+  }
+
+  function syncHighlight() {
+    hl.innerHTML = doHighlight(ta.value) + '\n'; // trailing newline prevents last-line clip
+    /* Auto-grow textarea to content height (overflow:hidden so scrollHeight = real height) */
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(140, ta.scrollHeight) + 'px';
+  }
+
+  ta.addEventListener('input', () => { syncHighlight(); fe('medEditorInput'); });
+
+  /* ── Keyboard ── */
+  ta.addEventListener('keydown', e => {
+    /* Tab → 2-space indent */
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      e.stopPropagation();
+      const s = ta.selectionStart, end = ta.selectionEnd;
+      ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(end);
+      ta.selectionStart = ta.selectionEnd = s + 2;
+      syncHighlight();
+      return;
+    }
+    /* Enter → preserve indent of current line */
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      const s    = ta.selectionStart;
+      const ls   = ta.value.lastIndexOf('\n', s - 1) + 1;
+      const line = ta.value.slice(ls, s);
+      const ind  = line.match(/^(\s*)/)[1];
+      const ins  = '\n' + ind;
+      ta.value = ta.value.slice(0, s) + ins + ta.value.slice(ta.selectionEnd);
+      ta.selectionStart = ta.selectionEnd = s + ins.length;
+      syncHighlight();
+      return;
+    }
+    /* Block bold/italic/underline shortcuts inside code */
+    if ((e.ctrlKey || e.metaKey) && ['b','i','u'].includes(e.key.toLowerCase())) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+
+  /* ── Paste: plain text only, stop bubble to ed's paste handler ── */
+  ta.addEventListener('paste', e => {
+    e.stopPropagation();
+    requestAnimationFrame(syncHighlight);
+  });
+
+  /* ── Copy button ── */
+  container.querySelector('.ec-copy').addEventListener('click', e => {
+    e.stopPropagation();
+    const btn = e.currentTarget;
+    const original = btn.innerHTML;
+    navigator.clipboard?.writeText(ta.value)
+      .then(() => {
+        btn.classList.add('ec-copied');
+        btn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Copied!`;
+        setTimeout(() => { btn.classList.remove('ec-copied'); btn.innerHTML = original; }, 2200);
+      })
+      .catch(() => showToast('Copy failed'));
+  });
+
+  /* ── Delete button ── */
+  container.querySelector('.ec-del').addEventListener('click', e => {
+    e.stopPropagation();
+    removeBlock(container);
+  });
+
+  syncHighlight();
+  requestAnimationFrame(() => ta.focus());
+}
+
+/* ─────────────────────────────────────────────────────────
+   BUILT-IN SYNTAX HIGHLIGHTER — instant, zero CDN dependency
+   One-pass tokeniser: comments → strings → keywords →
+   numbers → function calls → class names → operators
+───────────────────────────────────────────────────────── */
+const SHL = (() => {
+  const esc = s => String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const sp  = (c,t) => `<span class="shl-${c}">${esc(t)}</span>`;
+
+  /* ── Keyword sets per language ── */
+  const KW = {};
+  const def = (k,v) => { KW[k] = new Set(v.split(' ')); };
+
+  def('javascript',
+    'async await break case catch class const continue debugger default delete ' +
+    'do else export extends finally for from function if import in instanceof let ' +
+    'new null of return static super switch this throw true false try typeof ' +
+    'undefined var void while with yield');
+  def('typescript',
+    'async await break case catch class const continue debugger declare default ' +
+    'delete do else enum export extends finally for from function if implements ' +
+    'import in instanceof interface keyof let namespace new null of readonly ' +
+    'return static super switch this throw true false try type typeof undefined ' +
+    'var void while with yield abstract infer');
+  def('python',
+    'False None True and as assert async await break class continue def del elif ' +
+    'else except finally for from global if import in is lambda nonlocal not or ' +
+    'pass raise return try while with yield');
+  def('php',
+    'abstract and array as break callable case catch class clone const continue ' +
+    'declare default die do echo else elseif empty enum extends final finally fn ' +
+    'for foreach function global goto if implements include instanceof interface ' +
+    'isset list match namespace new null or print private protected public ' +
+    'readonly require return static switch throw trait true false try use var ' +
+    'while xor yield');
+  def('sql',
+    'ADD ALL ALTER AND AS ASC BY CASE CHECK COLUMN CONSTRAINT CREATE DATABASE ' +
+    'DEFAULT DELETE DESC DISTINCT DROP ELSE END EXISTS FOREIGN FROM FULL GROUP ' +
+    'HAVING IN INDEX INNER INSERT INTO IS JOIN KEY LEFT LIKE LIMIT NOT NULL OR ' +
+    'ORDER OUTER PRIMARY SELECT SET TABLE THEN TRUNCATE UNION UNIQUE UPDATE ' +
+    'VALUES VIEW WHERE WHEN add all alter and as asc by case check column ' +
+    'constraint create database default delete desc distinct drop else end exists ' +
+    'foreign from full group having in index inner insert into is join key left ' +
+    'like limit not null or order outer primary select set table then truncate ' +
+    'union unique update values view where when');
+  def('bash',
+    'if then else elif fi for while do done case esac function return in break ' +
+    'continue exit export local readonly set unset source echo printf read');
+  def('c',
+    'auto break case char const continue default do double else enum extern float ' +
+    'for goto if int long register return short signed sizeof static struct switch ' +
+    'typedef union unsigned void volatile while NULL true false bool');
+  def('json', 'true false null');
+
+  KW.js     = KW.javascript;
+  KW.ts     = KW.typescript;
+  KW.py     = KW.python;
+  KW.sh     = KW.bash;
+  KW.shell  = KW.bash;
+  KW.html   = new Set();
+  KW.markup = new Set();
+  KW.css    = new Set();
+
+  const HASH = new Set(['python','py','bash','sh','shell','php']);
+  const DASH = new Set(['sql']);
+
+  function highlight(code, lang) {
+    if (!code) return '';
+    const L  = (lang || 'text').toLowerCase();
+    const kw = KW[L] || new Set();
+    const out = [];
+    let i = 0, n = code.length;
+
+    while (i < n) {
+      const c = code[i];
+
+      /* Comments */
+      if (c === '/' && code[i+1] === '/') {
+        let j = i+2; while (j < n && code[j] !== '\n') j++;
+        out.push(sp('cmt', code.slice(i,j))); i = j; continue;
+      }
+      if (c === '/' && code[i+1] === '*') {
+        let j = i+2;
+        while (j < n-1 && !(code[j]==='*' && code[j+1]==='/')) j++;
+        j = Math.min(j+2, n);
+        out.push(sp('cmt', code.slice(i,j))); i = j; continue;
+      }
+      if (c === '#' && HASH.has(L)) {
+        let j = i+1; while (j < n && code[j] !== '\n') j++;
+        out.push(sp('cmt', code.slice(i,j))); i = j; continue;
+      }
+      if (c === '-' && code[i+1] === '-' && DASH.has(L)) {
+        let j = i+2; while (j < n && code[j] !== '\n') j++;
+        out.push(sp('cmt', code.slice(i,j))); i = j; continue;
+      }
+
+      /* Triple-quoted strings (Python / PHP) — must come before single-char check */
+      if ((c==='"'||c==="'") && code[i+1]===c && code[i+2]===c) {
+        const q = c+c+c; let j = i+3;
+        while (j < n-2 && code.slice(j,j+3) !== q) j++;
+        j = Math.min(j+3, n);
+        out.push(sp('str', code.slice(i,j))); i = j; continue;
+      }
+
+      /* Strings */
+      if (c==='"' || c==="'" || c==='`') {
+        let j = i+1;
+        while (j < n) {
+          if (code[j]==='\\') { j+=2; continue; }
+          if (code[j]===c)   { j++;  break;  }
+          j++;
+        }
+        out.push(sp('str', code.slice(i,j))); i = j; continue;
+      }
+
+      /* Identifiers, keywords, function calls, class names */
+      if (/[a-zA-Z_$]/.test(c)) {
+        let j = i;
+        while (j < n && /[\w$]/.test(code[j])) j++;
+        const word = code.slice(i, j);
+        let k = j;
+        while (k < n && (code[k]===' '||code[k]==='\t')) k++;
+        if (kw.has(word)) {
+          out.push(sp('kw', word));
+        } else if (code[k]==='(') {
+          out.push(sp('fn', word));
+        } else if (/^[A-Z]/.test(word)) {
+          out.push(sp('cls', word));
+        } else {
+          out.push(esc(word));
+        }
+        i = j; continue;
+      }
+
+      /* Numbers (hex, float, int, BigInt) */
+      if (/\d/.test(c) || (c==='.' && /\d/.test(code[i+1]||''))) {
+        let j = i;
+        if (c==='0' && /[xX]/.test(code[i+1]||'')) {
+          j += 2;
+          while (j < n && /[0-9a-fA-F_]/.test(code[j])) j++;
+        } else {
+          while (j < n && /[\d_]/.test(code[j])) j++;
+          if (j < n && code[j]==='.') { j++; while (j < n && /[\d_]/.test(code[j])) j++; }
+          if (j < n && /[eE]/.test(code[j])) {
+            j++;
+            if (j < n && /[+-]/.test(code[j])) j++;
+            while (j < n && /\d/.test(code[j])) j++;
+          }
+          if (j < n && /[nfLuU]/.test(code[j])) j++;
+        }
+        out.push(sp('num', code.slice(i,j))); i = j; continue;
+      }
+
+      /* Operators */
+      if (/[+\-*/%&|^~<>=!?:@]/.test(c)) {
+        out.push(sp('op', c)); i++; continue;
+      }
+
+      /* Fallback — plain char (punctuation, whitespace, newlines) */
+      out.push(esc(c)); i++;
+    }
+
+    return out.join('');
+  }
+
+  return { highlight };
+})();
+
+/* ─────────────────────────────────────────────────────────
+   SERIALIZE (used by submit + autosave)
+   Converts live .ed-code-block widgets → <pre><code> for storage
+───────────────────────────────────────────────────────── */
+function serializeEditor() {
+  const ed = $('medEditor');
+  if (!ed) return '';
+
+  // Snapshot textarea values from live DOM before cloning
+  const liveBlocks  = [...ed.querySelectorAll('.ed-code-block')];
+  const snapshots   = liveBlocks.map(b => ({
+    lang : b.dataset.lang || 'text',
+    code : b.querySelector('.ec-ta')?.value || '',
+  }));
+
+  const clone = ed.cloneNode(true);
+
+  clone.querySelectorAll('.ed-code-block').forEach((block, i) => {
+    const { lang, code } = snapshots[i] || { lang: 'text', code: '' };
+    const pre  = document.createElement('pre');
+    pre.className = 'ed-code';
+    pre.setAttribute('dir', 'ltr');
+    const codeEl = document.createElement('code');
+    codeEl.className = `language-${lang}`;
+    codeEl.textContent = code;
+    pre.appendChild(codeEl);
+    block.replaceWith(pre);
+  });
+
+  // Strip ephemeral UI buttons added by patchBlockRemovers
+  clone.querySelectorAll('.ed-remove').forEach(b => b.remove());
+
+  return clone.innerHTML;
+}
+
+function setupBlockObservers() {
+  const ed = $('medEditor');
+  if (!ed) return;
+  patchBlockRemovers(ed);
+  patchCodeBlocks(ed);
+  const obs = new MutationObserver(() => patchBlockRemovers(ed));
+  obs.observe(ed, { childList: true, subtree: true });
+}
+
+function patchBlockRemovers(ed) {
+  ed.querySelectorAll('figure, pre, .ed-yt, .ed-video').forEach(block => {
+    if (block.querySelector('.ed-remove')) return;
+    if (block.closest('.ed-code-block')) return; // code widget has its own del
+    block.classList.add('ed-block');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ed-remove';
+    btn.textContent = '×';
+    btn.addEventListener('click', () => removeBlock(block));
+    block.appendChild(btn);
+  });
+}
+
+function patchCodeBlocks(ed) {
+  // Convert old-style <pre class="ed-code"><code class="language-X"> to new widget
+  ed.querySelectorAll('pre.ed-code, pre:has(code[class*="language-"])').forEach(pre => {
+    if (pre.closest('.ed-code-block')) return; // already inside a widget
+    const code = pre.querySelector('code');
+    const langMatch = (code?.className || '').match(/language-(\S+)/);
+    const lang = langMatch ? langMatch[1] : 'text';
+    const text = code ? (code.textContent || '') : '';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'ed-code-block';
+    wrap.dataset.lang = lang;
+    pre.replaceWith(wrap);
+    buildCodeEditor(wrap, lang, text);
+  });
+
+  // Any .ed-code-block not yet built (e.g. from JSON loader)
+  ed.querySelectorAll('.ed-code-block').forEach(block => {
+    if (block.querySelector('.ec-head')) return; // already built
+    const lang = block.dataset.lang || 'text';
+    const text = block.dataset.code || '';
+    buildCodeEditor(block, lang, text);
+  });
+}
+
+function removeBlock(block) {
+  const ed = $('medEditor');
+  if (!ed) return;
+  block.remove();
+  if (!ed.textContent.trim()) {
+    ed.innerHTML = '<p><br></p>';
+  }
+}
+
+function focusCodeBlock(codeEl) {
+  codeEl.setAttribute('dir', 'ltr');
+  codeEl.style.direction = 'ltr';
+  codeEl.style.textAlign = 'left';
+  codeEl.style.unicodeBidi = 'plaintext';
+  const range = document.createRange();
+  range.setStart(codeEl, 0);
+  range.collapse(true);
+  const sel = window.getSelection();
+  if (!sel) return;
+  sel.removeAllRanges();
+  sel.addRange(range);
+  codeEl.focus();
 }
 
 function injectHtml(html) {
   const ed = $('medEditor'); if (ed) ed.focus();
+  restoreSelection();
   document.execCommand('insertHTML', false, html);
 }
 
@@ -653,6 +1260,80 @@ function injectHtml(html) {
    UTILITIES
 ───────────────────────────────────────────────────────── */
 function cmd(c, v) { document.execCommand(c, false, v || null); }
+
+function isInsideCodeBlock(node) {
+  let n = node;
+  while (n) {
+    if (n.nodeType === 1) {
+      if (n.tagName === 'CODE' || n.tagName === 'PRE') return true;
+      if (n.classList?.contains('ed-code-block')) return true;
+      if (n.classList?.contains('ec-ta')) return true;
+    }
+    n = n.parentNode;
+  }
+  return false;
+}
+
+function isInsideEditor(node) {
+  const ed = $('medEditor');
+  let n = node;
+  while (n) { if (n === ed) return true; n = n.parentNode; }
+  return false;
+}
+
+function insertPlainTextAtSelection(text) {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  range.deleteContents();
+  const node = document.createTextNode(text);
+  range.insertNode(node);
+  range.setStartAfter(node);
+  range.setEndAfter(node);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function maybeOpenSlashMenu() {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || !sel.isCollapsed) return;
+  const range = sel.getRangeAt(0);
+  const info = getTextNodeBeforeCaret(range);
+  if (!info || !info.node || !isInsideEditor(info.node)) return;
+  if (isInsideCodeBlock(info.node)) return;
+  const before = info.node.textContent.slice(0, info.offset);
+  if (before.endsWith('//')) openQuickMenuAtSelection();
+}
+
+function getTextNodeBeforeCaret(range) {
+  const node = range.startContainer;
+  const offset = range.startOffset;
+  if (node.nodeType === 3) return { node, offset };
+  if (node.nodeType === 1 && node.childNodes.length) {
+    const idx = Math.min(offset - 1, node.childNodes.length - 1);
+    const candidate = node.childNodes[idx] || node.childNodes[node.childNodes.length - 1];
+    if (candidate?.nodeType === 3) {
+      return { node: candidate, offset: candidate.textContent.length };
+    }
+  }
+  return null;
+}
+
+function saveSelection(range) {
+  const sel = window.getSelection();
+  const r = range || (sel && sel.rangeCount ? sel.getRangeAt(0) : null);
+  if (r) lastRange = r.cloneRange();
+}
+
+function restoreSelection() {
+  if (!lastRange) return;
+  const ed = $('medEditor');
+  if (!ed || !ed.contains(lastRange.startContainer)) return;
+  const sel = window.getSelection();
+  if (!sel) return;
+  sel.removeAllRanges();
+  sel.addRange(lastRange);
+}
 
 function topChild(parent, node) {
   let n = node;
@@ -667,6 +1348,42 @@ function ytId(url) {
     if (u.hostname.includes('youtube.com')) return u.searchParams.get('v') || '';
   } catch (_) {}
   return '';
+}
+
+function vimeoId(url) {
+  try {
+    const u = new URL(url);
+    if (!u.hostname.includes('vimeo.com')) return '';
+    const parts = u.pathname.split('/').filter(Boolean);
+    return parts[0] || '';
+  } catch (_) {}
+  return '';
+}
+
+function isVideoFile(url) {
+  return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url);
+}
+
+function openQuickMenuAtSelection() {
+  const ed = $('medEditor');
+  const side = $('edSide');
+  const actions = $('edActions');
+  const plus = $('edPlus');
+  if (!ed || !side || !actions || !plus) return;
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  const node = range.startContainer;
+  if (!isInsideEditor(node)) return;
+  let block = node;
+  while (block && block.parentNode !== ed) block = block.parentNode;
+  if (!block || block.nodeType !== 1) return;
+  const nr = block.getBoundingClientRect();
+  const rr = $('edRoot').getBoundingClientRect();
+  side.style.top = (nr.top - rr.top + nr.height / 2 - 14) + 'px';
+  side.style.display = 'flex';
+  actions.classList.add('open');
+  plus.classList.add('rotated');
 }
 
 function noBlur(el, fn) {
@@ -697,8 +1414,7 @@ function setupSubmit() {
   const form = editorMount?.closest('form');
   if (!form) return;
   form.addEventListener('submit', () => {
-    const ed = $('medEditor');
-    if (ed) hiddenInput.value = ed.innerHTML;
+    hiddenInput.value = serializeEditor();
   });
 }
 
@@ -729,7 +1445,7 @@ function setupAutoSave() {
   setInterval(() => {
     const ed = $('medEditor'); if (!ed) return;
     fe('medSaving');
-    try { localStorage.setItem(key, ed.innerHTML); } catch (_) {}
+    try { localStorage.setItem(key, serializeEditor()); } catch (_) {}
     setTimeout(() => fe('medSaved'), 400);
   }, 30_000);
 }
@@ -768,17 +1484,163 @@ function injectStyles() {
     #medEditor blockquote { border-left: 3px solid #c84b1e; margin: 1.4em 0; padding: .15em 0 .15em 1.3em; color: #6b6660; font-style: italic; }
     #medEditor a          { color: #c84b1e; text-decoration-thickness: 1px; text-underline-offset: 3px; }
     #medEditor hr         { border: none; border-top: 1px solid #e5e1da; margin: 2.2em 0; }
-    #medEditor figure     { margin: 1.8em 0; }
-    #medEditor figure img { max-width: 100%; border-radius: 9px; display: block; box-shadow: 0 3px 20px rgba(0,0,0,.09); }
+    #medEditor figure     { margin: 1.8em auto; text-align: center; }
+    #medEditor figure img { max-width: 100%; max-height: 750px; object-fit: contain; border-radius: 9px; display: block; margin: 0 auto; box-shadow: 0 3px 20px rgba(0,0,0,.09); }
     #medEditor figcaption { margin-top: .5em; font-size: 13.5px; color: #aaa; text-align: center; font-style: italic; outline: none; }
     #medEditor figcaption:empty::before { content: 'Add a caption…'; color: #d8d0c8; pointer-events: none; }
     #medEditor pre        { background: #14161a; color: #e2e8f0; padding: 1.15em 1.4em; border-radius: 10px; overflow-x: auto; font-size: 13.5px; line-height: 1.7; margin: 1.4em 0; }
     #medEditor pre code   { font-family: 'DM Mono','Fira Code','Consolas', monospace; white-space: pre; }
-    .ed-yt                { position: relative; padding-bottom: 56.25%; height: 0; margin: 1.8em 0; border-radius: 10px; overflow: hidden; background: #000; }
+
+    /* ── Code Block Widget ────────────────────────────── */
+    .ed-code-block {
+      margin: 1.4em 0;
+      border-radius: 13px;
+      overflow: hidden;
+      background: #14161a;
+      border: 1px solid rgba(255,255,255,.065);
+      position: relative;
+      font-size: 0; /* kill inline-block gaps */
+    }
+
+    /* Header bar */
+    .ec-head {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      padding: .52rem .9rem;
+      background: #1b1e26;
+      border-bottom: 1px solid rgba(255,255,255,.055);
+      user-select: none;
+      font-size: 13px; /* reset */
+    }
+    .ec-dots { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
+    .ec-dot  { width: 10px; height: 10px; border-radius: 50%; }
+    .ec-dot-r { background: #ff5f57; }
+    .ec-dot-y { background: #febc2e; }
+    .ec-dot-g { background: #28c840; }
+    .ec-lang {
+      flex: 1;
+      font-family: 'DM Mono','Fira Code',monospace;
+      font-size: .7rem;
+      color: rgba(255,255,255,.3);
+      letter-spacing: .09em;
+      text-transform: lowercase;
+    }
+    .ec-head-actions { display: flex; align-items: center; gap: .35rem; }
+    .ec-copy {
+      display: inline-flex; align-items: center; gap: .28rem;
+      background: rgba(255,255,255,.055);
+      border: 1px solid rgba(255,255,255,.1);
+      color: rgba(255,255,255,.38);
+      border-radius: 6px;
+      padding: .22rem .58rem;
+      font-size: .7rem; cursor: pointer;
+      transition: background .15s, color .15s, border-color .15s;
+      font-family: 'Source Serif 4', Georgia, serif;
+      white-space: nowrap;
+    }
+    .ec-copy:hover       { background: rgba(255,255,255,.1); color: rgba(255,255,255,.72); border-color: rgba(255,255,255,.18); }
+    .ec-copy.ec-copied   { color: #28c840; border-color: rgba(40,200,64,.3); background: rgba(40,200,64,.08); }
+    .ec-del {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 22px; height: 22px;
+      background: rgba(255,95,87,.1);
+      border: 1px solid rgba(255,95,87,.22);
+      color: rgba(255,95,87,.55);
+      border-radius: 5px; cursor: pointer;
+      transition: all .15s;
+    }
+    .ec-del:hover { background: rgba(255,95,87,.22); color: #ff5f57; border-color: rgba(255,95,87,.4); }
+
+    /* Editor body */
+    .ec-body { position: relative; min-height: 140px; font-size: 13px; /* reset */ }
+
+    /* Shared typography — textarea and pre MUST be identical */
+    .ec-ta, .ec-pre {
+      padding: 1.05rem 1.2rem;
+      font-family: 'DM Mono', 'Fira Code', 'Consolas', monospace;
+      font-size: 13.5px;
+      line-height: 1.75;
+      tab-size: 2;
+      -moz-tab-size: 2;
+      white-space: pre;
+      word-spacing: normal;
+      word-break: normal;
+      word-wrap: normal;
+      box-sizing: border-box;
+      width: 100%;
+      border: none;
+      margin: 0;
+      border-radius: 0;
+      text-align: left;
+      direction: ltr;
+    }
+
+    /* Textarea: on top, text invisible, caret visible */
+    .ec-ta {
+      display: block;
+      position: relative;
+      z-index: 2;
+      resize: none;
+      overflow: hidden;  /* no scrollbar — grows to content */
+      min-height: 140px;
+      background: transparent;
+      color: transparent;
+      caret-color: rgba(255,255,255,.82);
+      outline: none;
+    }
+    .ec-ta::selection { background: rgba(130,170,255,.22); }
+
+    /* Pre: behind textarea, shows highlighted code */
+    .ec-pre {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      z-index: 1;
+      background: transparent;
+      color: #abb2bf;
+      overflow: hidden;
+      pointer-events: none;
+      min-height: 140px;
+    }
+    .ec-hl {
+      display: block;
+      font: inherit;
+      white-space: pre;
+      background: none;
+      padding: 0;
+      text-shadow: none;
+    }
+
+    /* Token colours — One Dark palette */
+    .shl-kw  { color: #c792ea; }                        /* keywords    — purple  */
+    .shl-str { color: #c3e88d; }                        /* strings     — green   */
+    .shl-num { color: #f78c6c; }                        /* numbers     — orange  */
+    .shl-cmt { color: #546e7a; font-style: italic; }    /* comments    — slate   */
+    .shl-fn  { color: #82aaff; }                        /* functions   — blue    */
+    .shl-cls { color: #ffcb6b; }                        /* classes     — yellow  */
+    .shl-op  { color: #89ddff; }                        /* operators   — cyan    */
+    .ed-yt                { position: relative; padding-bottom: 56.25%; height: 0; margin: 1.8em auto; border-radius: 10px; overflow: hidden; background: #000; }
     .ed-yt iframe         { position: absolute; inset: 0; width: 100%; height: 100%; border: none; }
+    .ed-video             { margin: 1.8em auto; }
+    .ed-video video        { width: 100%; max-height: 750px; border-radius: 10px; display: block; background: #0e0e0e; }
 
     /* ── Drag reorder ─────────────────────────────────── */
     .ed-dragging          { opacity: .22; background: rgba(200,75,30,.04); outline: 2px dashed rgba(200,75,30,.5); outline-offset: 4px; border-radius: 4px; }
+    .ed-drop-target       { outline: 2px solid rgba(200,75,30,.35); outline-offset: 3px; border-radius: 6px; }
+
+    /* ── Block remove button ─────────────────────────── */
+    .ed-block { position: relative; }
+    .ed-remove {
+      position: absolute; top: 8px; right: 8px;
+      width: 26px; height: 26px; border-radius: 50%;
+      border: none; background: rgba(14,14,14,.6); color: #fff;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      font-size: 16px; line-height: 1; opacity: 0; transform: scale(.95);
+      transition: opacity .15s, transform .15s, background .15s;
+      z-index: 5;
+    }
+    .ed-block:hover .ed-remove { opacity: 1; transform: scale(1); }
+    .ed-remove:hover { background: rgba(185,28,28,.9); }
 
     /* Drop marker line */
     .ed-marker {
@@ -1086,6 +1948,103 @@ function injectStyles() {
     }
     .img-modal-insert:hover:not(:disabled) { background: #a83a12; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(200,75,30,.3); }
     .img-modal-insert:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* ══════════════════════════════════════════════════
+       CODE MODAL
+    ══════════════════════════════════════════════════ */
+    .code-modal {
+      position: fixed; inset: 0; z-index: 10001;
+      display: none; align-items: center; justify-content: center;
+    }
+    .code-modal.open { display: flex; }
+    .code-modal-backdrop {
+      position: absolute; inset: 0; background: rgba(14,14,14,.55);
+      backdrop-filter: blur(4px);
+    }
+    .code-modal-box {
+      position: relative; background: #fff; border-radius: 16px;
+      width: 100%; max-width: 520px; overflow: hidden;
+      box-shadow: 0 24px 80px rgba(0,0,0,.28), 0 4px 16px rgba(0,0,0,.12);
+      animation: modalSlideIn .22s cubic-bezier(.22,1,.36,1);
+    }
+    .code-modal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 1rem 1.3rem; border-bottom: 1px solid #f0ede6;
+    }
+    .code-modal-title {
+      font-family: 'Playfair Display', Georgia, serif; font-size: 1.05rem; font-weight: 700;
+    }
+    .code-modal-close {
+      width: 30px; height: 30px; border-radius: 50%; border: none;
+      background: #f5f1eb; color: #6b6660; cursor: pointer;
+    }
+    .code-modal-body { padding: 1.2rem 1.3rem 1.4rem; }
+    .code-chip-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+    .code-chip {
+      border: 1.5px solid #e5e1da; background: #fff; color: #0e0e0e;
+      padding: .4rem .7rem; border-radius: 999px; font-size: .82rem;
+      cursor: pointer; transition: border-color .15s, background .15s;
+      font-family: 'Source Serif 4', Georgia, serif;
+    }
+    .code-chip:hover { border-color: #c84b1e; background: #fff7f5; }
+    .code-custom-row { display: flex; gap: .5rem; }
+    #codeCustomInput {
+      flex: 1; border: 1.5px solid #e5e1da; border-radius: 8px;
+      padding: .48rem .75rem; font-size: .88rem; font-family: 'DM Mono','Courier New',monospace;
+      outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    #codeCustomInput:focus { border-color: #c84b1e; box-shadow: 0 0 0 3px rgba(200,75,30,.1); }
+    .code-custom-btn {
+      padding: .48rem .9rem; background: #c84b1e; color: #fff; border: none; border-radius: 8px;
+      cursor: pointer; font-size: .82rem; font-family: 'Source Serif 4', Georgia, serif;
+    }
+
+    /* ══════════════════════════════════════════════════
+       VIDEO MODAL
+    ══════════════════════════════════════════════════ */
+    .video-modal {
+      position: fixed; inset: 0; z-index: 10002;
+      display: none; align-items: center; justify-content: center;
+    }
+    .video-modal.open { display: flex; }
+    .video-modal-backdrop {
+      position: absolute; inset: 0; background: rgba(14,14,14,.55);
+      backdrop-filter: blur(4px);
+    }
+    .video-modal-box {
+      position: relative; background: #fff; border-radius: 16px;
+      width: 100%; max-width: 520px; overflow: hidden;
+      box-shadow: 0 24px 80px rgba(0,0,0,.28), 0 4px 16px rgba(0,0,0,.12);
+      animation: modalSlideIn .22s cubic-bezier(.22,1,.36,1);
+    }
+    .video-modal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 1rem 1.3rem; border-bottom: 1px solid #f0ede6;
+    }
+    .video-modal-title {
+      font-family: 'Playfair Display', Georgia, serif; font-size: 1.05rem; font-weight: 700;
+    }
+    .video-modal-close {
+      width: 30px; height: 30px; border-radius: 50%; border: none;
+      background: #f5f1eb; color: #6b6660; cursor: pointer;
+    }
+    .video-modal-body { padding: 1.2rem 1.3rem 1.4rem; }
+    .video-modal-label {
+      display: block; font-size: .7rem; font-weight: 700; letter-spacing: .08em;
+      text-transform: uppercase; color: #c0b8b0; margin-bottom: .45rem;
+    }
+    .video-modal-input {
+      width: 100%; border: 1.5px solid #e5e1da; border-radius: 8px;
+      padding: .55rem .8rem; font-size: .9rem; font-family: 'DM Mono','Courier New',monospace;
+      outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    .video-modal-input:focus { border-color: #c84b1e; box-shadow: 0 0 0 3px rgba(200,75,30,.1); }
+    .video-modal-actions { display: flex; justify-content: flex-end; margin-top: .9rem; }
+    .video-modal-btn {
+      padding: .55rem 1rem; background: #c84b1e; color: #fff; border: none; border-radius: 8px;
+      cursor: pointer; font-size: .85rem; font-family: 'Source Serif 4', Georgia, serif;
+    }
+    .video-modal-hint { margin-top: .6rem; font-size: .75rem; color: #b8b0a6; }
   `;
   document.head.appendChild(s);
 }

@@ -6,7 +6,6 @@ requireAdmin();
 // Stats
 $totalPosts    = $pdo->query("SELECT COUNT(*) FROM posts")->fetchColumn();
 $totalComments = $pdo->query("SELECT COUNT(*) FROM comments")->fetchColumn();
-$pendingComments = $pdo->query("SELECT COUNT(*) FROM comments WHERE approved = 0")->fetchColumn();
 $totalViews    = $pdo->query("SELECT SUM(views) FROM posts")->fetchColumn() ?? 0;
 $pendingUsers  = $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'user' AND status = 'pending'")->fetchColumn();
 
@@ -20,11 +19,6 @@ $posts = $pdo->query("
     LIMIT 20
 ")->fetchAll();
 
-// Approve / delete comment actions
-if (isset($_GET['approve_comment'])) {
-    $pdo->prepare("UPDATE comments SET approved = 1 WHERE id = :id")->execute([':id' => (int)$_GET['approve_comment']]);
-    header('Location: index.php'); exit;
-}
 if (isset($_GET['delete_comment'])) {
     $pdo->prepare("DELETE FROM comments WHERE id = :id")->execute([':id' => (int)$_GET['delete_comment']]);
     header('Location: index.php'); exit;
@@ -49,12 +43,6 @@ if (isset($_GET['enable_user'])) {
     header('Location: index.php#users'); exit;
 }
 
-$pendingList = $pdo->query("
-    SELECT c.*, p.title AS post_title, p.slug FROM comments c
-    JOIN posts p ON p.id = c.post_id
-    WHERE c.approved = 0 ORDER BY c.created_at DESC
-")->fetchAll();
-
 $users = $pdo->query("
     SELECT u.*, (SELECT COUNT(*) FROM posts p WHERE p.author_id = u.id) AS post_count
     FROM users u
@@ -77,11 +65,56 @@ $users = $pdo->query("
 <aside class="admin-sidebar">
     <div class="sidebar-logo">Blog<span>i</span></div>
     <nav class="sidebar-nav">
-        <a href="index.php" class="active">📊 Dashboard</a>
-        <a href="create.php">✏️ New Post</a>
-        <a href="../profile.php">👤 My Profile</a>
-        <a href="../index.php" target="_blank">🌐 View Blog</a>
-        <a href="../logout.php" class="logout-link">🚪 Logout</a>
+        <a href="index.php" class="active">
+            <span class="nav-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 13h8V3H3z" />
+                    <path d="M13 21h8v-8h-8z" />
+                    <path d="M13 3h8v6h-8z" />
+                    <path d="M3 21h8v-6H3z" />
+                </svg>
+            </span>
+            Dashboard
+        </a>
+        <a href="create.php">
+            <span class="nav-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />
+                </svg>
+            </span>
+            New Post
+        </a>
+        <a href="../profile.php">
+            <span class="nav-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="7" r="4" />
+                    <path d="M5.5 21a6.5 6.5 0 0113 0" />
+                </svg>
+            </span>
+            My Profile
+        </a>
+        <a href="../index.php" >
+            <span class="nav-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M3 12h18" />
+                    <path d="M12 3a15 15 0 010 18" />
+                    <path d="M12 3a15 15 0 000 18" />
+                </svg>
+            </span>
+            View Blog
+        </a>
+        <a href="../logout.php" class="logout-link">
+            <span class="nav-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
+                    <path d="M16 17l5-5-5-5" />
+                    <path d="M21 12H9" />
+                </svg>
+            </span>
+            Logout
+        </a>
     </nav>
     <div class="sidebar-user">
         <div class="user-avatar"><?= mb_strtoupper(mb_substr($_SESSION['admin_name'], 0, 1)) ?></div>
@@ -104,66 +137,53 @@ $users = $pdo->query("
     <!-- Stats -->
     <div class="stats-grid">
         <div class="stat-card">
-            <span class="stat-icon">📝</span>
+            <span class="stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />
+                </svg>
+            </span>
             <div class="stat-info">
                 <span class="stat-num"><?= number_format($totalPosts) ?></span>
                 <span class="stat-label">Total Posts</span>
             </div>
         </div>
         <div class="stat-card">
-            <span class="stat-icon">👁</span>
+            <span class="stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+                    <circle cx="12" cy="12" r="3" />
+                </svg>
+            </span>
             <div class="stat-info">
                 <span class="stat-num"><?= number_format($totalViews) ?></span>
                 <span class="stat-label">Total Views</span>
             </div>
         </div>
         <div class="stat-card">
-            <span class="stat-icon">💬</span>
+            <span class="stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15a4 4 0 01-4 4H7l-4 3V7a4 4 0 014-4h10a4 4 0 014 4z" />
+                </svg>
+            </span>
             <div class="stat-info">
                 <span class="stat-num"><?= number_format($totalComments) ?></span>
                 <span class="stat-label">Comments</span>
             </div>
         </div>
-        <div class="stat-card <?= $pendingComments > 0 ? 'stat-alert' : '' ?>">
-            <span class="stat-icon">⏳</span>
-            <div class="stat-info">
-                <span class="stat-num"><?= number_format($pendingComments) ?></span>
-                <span class="stat-label">Pending</span>
-            </div>
-        </div>
         <div class="stat-card <?= $pendingUsers > 0 ? 'stat-alert' : '' ?>">
-            <span class="stat-icon">👤</span>
+            <span class="stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="7" r="4" />
+                    <path d="M5.5 21a6.5 6.5 0 0113 0" />
+                </svg>
+            </span>
             <div class="stat-info">
                 <span class="stat-num"><?= number_format($pendingUsers) ?></span>
                 <span class="stat-label">Pending Users</span>
             </div>
         </div>
     </div>
-
-    <!-- Pending comments -->
-    <?php if (!empty($pendingList)): ?>
-    <section class="admin-section">
-        <h2>Pending Comments (<?= count($pendingList) ?>)</h2>
-        <div class="pending-list">
-            <?php foreach ($pendingList as $c): ?>
-            <div class="pending-item">
-                <div class="pending-meta">
-                    <strong><?= htmlspecialchars($c['name']) ?></strong>
-                    <span><?= htmlspecialchars($c['email']) ?></span>
-                    <span>on <a href="../post.php?slug=<?= urlencode($c['slug']) ?>" target="_blank"><?= htmlspecialchars($c['post_title']) ?></a></span>
-                    <time><?= timeAgo($c['created_at']) ?></time>
-                </div>
-                <p><?= nl2br(htmlspecialchars(mb_substr($c['message'], 0, 200))) ?></p>
-                <div class="pending-actions">
-                    <a href="?approve_comment=<?= $c['id'] ?>" class="btn btn-sm btn-success">✓ Approve</a>
-                    <a href="?delete_comment=<?= $c['id'] ?>" class="btn btn-sm btn-danger"
-                       onclick="return confirm('Delete this comment?')">✕ Delete</a>
-                </div>
-            </div>
-            <?php endforeach; ?>
-        </div>
-    </section>
-    <?php endif; ?>
 
     <!-- Users management -->
     <section class="admin-section" id="users">

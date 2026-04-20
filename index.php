@@ -55,6 +55,10 @@ $posts = $stmt->fetchAll();
 // Categories
 $categories = $pdo->query("SELECT DISTINCT category FROM posts WHERE category IS NOT NULL AND category != ''")->fetchAll(PDO::FETCH_COLUMN);
 
+$userInitial = isLoggedIn()
+    ? mb_strtoupper(mb_substr(currentUserName() ?? 'U', 0, 1))
+    : '';
+
 // Latest posts (sidebar)
 $latest = $pdo->query("SELECT id, title, slug, created_at FROM posts ORDER BY created_at DESC LIMIT 5")->fetchAll();
 ?>
@@ -71,54 +75,46 @@ $latest = $pdo->query("SELECT id, title, slug, created_at FROM posts ORDER BY cr
 <body>
 
 <!-- ── HEADER ── -->
-<header class="site-header">
-    <div class="container header-inner">
-        <a href="index.php" class="logo">Blog<span>i</span></a>
-        <nav class="main-nav">
-            <a href="index.php">Home</a>
-            <?php foreach ($categories as $c): ?>
-            <a href="?cat=<?= urlencode($c) ?>" class="<?= $cat === $c ? 'active' : '' ?>"><?= htmlspecialchars($c) ?></a>
-            <?php endforeach; ?>
-        </nav>
-        <div class="header-actions">
-            <button class="search-toggle" id="searchToggle" aria-label="Search">⌕</button>
-            <?php if (isAdmin()): ?>
-            <a href="admin/index.php" class="btn btn-sm">Dashboard</a>
-            <a href="profile.php" class="btn btn-sm btn-ghost">My Profile</a>
-            <a href="logout.php" class="btn btn-sm btn-ghost">Logout</a>
-            <?php elseif (isLoggedIn()): ?>
-            <a href="admin/create.php" class="btn btn-sm">Write Post</a>
-        <a href="profile.php" class="btn btn-sm btn-ghost">My Profile</a>
-        <a href="logout.php" class="btn btn-sm btn-ghost">Logout</a>
-            <?php else: ?>
-            <a href="login.php" class="btn btn-sm btn-ghost">Login</a>
-            <a href="signup.php" class="btn btn-sm">Sign Up</a>
-            <?php endif; ?>
-        </div>
-    </div>
-    <div class="search-bar" id="searchBar">
-        <form action="index.php" method="GET" class="container">
-            <input type="text" name="q" placeholder="Search articles…" value="<?= htmlspecialchars($search) ?>" autofocus>
-            <button type="submit">Search</button>
-        </form>
-    </div>
-</header>
+<?php $showSearch = true; include 'includes/navbar.php'; ?>
+<div class="search-bar" id="searchBar">
+    <form action="index.php" method="GET" class="container">
+        <input type="text" name="q" placeholder="Search articles…" value="<?= htmlspecialchars($search) ?>" autofocus>
+        <button type="submit">Search</button>
+    </form>
+</div>
 
 <!-- ── HERO ── -->
 <?php if (!$search && !$cat && $page === 1 && !empty($posts)): $hero = $posts[0]; ?>
-<section class="hero">
-    <div class="container hero-inner">
-        <div class="hero-meta">
-            <span class="tag"><?= htmlspecialchars($hero['category'] ?? 'Article') ?></span>
-            <span class="hero-date"><?= date('F j, Y', strtotime($hero['created_at'])) ?></span>
+<section class="hero hero-feature">
+    <div class="hero-bg"></div>
+    <div class="container hero-grid">
+        <div class="hero-content">
+            <div class="hero-meta">
+                <span class="tag hero-tag"><?= htmlspecialchars($hero['category'] ?? 'Article') ?></span>
+                <span class="hero-date"><?= date('F j, Y', strtotime($hero['created_at'])) ?></span>
+            </div>
+            <h1 class="hero-title">
+                <a href="post.php?slug=<?= urlencode($hero['slug']) ?>"><?= htmlspecialchars($hero['title']) ?></a>
+            </h1>
+            <p class="hero-excerpt"><?= htmlspecialchars($hero['excerpt'] ?? '') ?></p>
+            <div class="hero-footer">
+                <span class="author-badge">By <?= htmlspecialchars($hero['author'] ?? 'Admin') ?></span>
+                <div class="hero-stats">
+                    <span>👁 <?= number_format($hero['views']) ?></span>
+                    <span>♥ <?= number_format($hero['favorite_count']) ?></span>
+                </div>
+                <a href="post.php?slug=<?= urlencode($hero['slug']) ?>" class="btn hero-cta">Read Article →</a>
+            </div>
         </div>
-        <h1 class="hero-title">
-            <a href="post.php?slug=<?= urlencode($hero['slug']) ?>"><?= htmlspecialchars($hero['title']) ?></a>
-        </h1>
-        <p class="hero-excerpt"><?= htmlspecialchars($hero['excerpt'] ?? '') ?></p>
-        <div class="hero-footer">
-            <span class="author-badge">By <?= htmlspecialchars($hero['author'] ?? 'Admin') ?></span>
-            <a href="post.php?slug=<?= urlencode($hero['slug']) ?>" class="btn">Read Article →</a>
+        <div class="hero-media">
+            <?php if ($hero['image']): ?>
+            <img class="hero-image" src="<?= htmlspecialchars(imageUrl($hero['image'])) ?>" alt="<?= htmlspecialchars($hero['title']) ?>" loading="lazy">
+            <?php else: ?>
+            <div class="hero-image hero-placeholder">
+                <span><?= mb_substr($hero['title'], 0, 1) ?></span>
+            </div>
+            <?php endif; ?>
+            <div class="hero-glow"></div>
         </div>
     </div>
 </section>
@@ -145,7 +141,7 @@ $latest = $pdo->query("SELECT id, title, slug, created_at FROM posts ORDER BY cr
             <article class="post-card" data-aos>
                 <div class="card-img-wrap">
                     <?php if ($post['image']): ?>
-                    <img src="<?= htmlspecialchars($post['image']) ?>" alt="<?= htmlspecialchars($post['title']) ?>" loading="lazy">
+                    <img src="<?= htmlspecialchars(imageUrl($post['image'])) ?>" alt="<?= htmlspecialchars($post['title']) ?>" loading="lazy">
                     <?php else: ?>
                     <div class="card-img-placeholder"><?= mb_substr($post['title'], 0, 1) ?></div>
                     <?php endif; ?>

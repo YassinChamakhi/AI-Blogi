@@ -107,6 +107,9 @@ $post = $stmt->fetch();
 if (!$post) { http_response_code(404); die('Post not found.'); }
 
 $canEdit = isAdmin() || (isLoggedIn() && currentUserId() === (int)$post['author_id']);
+$userInitial = isLoggedIn()
+    ? mb_strtoupper(mb_substr(currentUserName() ?? 'U', 0, 1))
+    : '';
 
 // Increment views once per user or session
 $sessionId = session_id();
@@ -154,16 +157,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $commentError = 'Please enter a valid email.';
     } else {
         $pdo->prepare("
-            INSERT INTO comments (post_id, name, email, message)
-            VALUES (:pid, :name, :email, :message)
+            INSERT INTO comments (post_id, name, email, message, approved)
+            VALUES (:pid, :name, :email, :message, 1)
         ")->execute([':pid' => $post['id'], ':name' => $name, ':email' => $email, ':message' => $message]);
-        $commentSuccess = 'Your comment is awaiting moderation. Thank you!';
+        $commentSuccess = 'Your comment has been posted. Thank you!';
     }
 }
 
-// Fetch approved comments
+// Fetch comments
 $comments = $pdo->prepare("
-    SELECT * FROM comments WHERE post_id = :pid AND approved = 1 ORDER BY created_at ASC
+    SELECT * FROM comments WHERE post_id = :pid ORDER BY created_at ASC
 ");
 $comments->execute([':pid' => $post['id']]);
 $comments = $comments->fetchAll();
@@ -197,16 +200,37 @@ $related = $related->fetchAll();
         <nav class="main-nav">
             <a href="index.php">← All Posts</a>
         </nav>
-        <?php if ($canEdit): ?>
-        <div class="header-actions">
-            <a href="admin/edit.php?id=<?= $post['id'] ?>" class="btn btn-sm">Edit Post</a>
-        </div>
-        <?php endif; ?>
-        <?php if (isLoggedIn()): ?>
-        <div class="header-actions">
-            <a href="logout.php" class="btn btn-sm btn-ghost">Logout</a>
-        </div>
-        <?php endif; ?>
+                <div class="header-actions">
+                        <?php if ($canEdit): ?>
+                        <a href="admin/edit.php?id=<?= $post['id'] ?>" class="nav-write" aria-label="Edit">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 20h9"/>
+                                <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/>
+                            </svg>
+                            <span>Edit</span>
+                        </a>
+                        <?php elseif (isLoggedIn()): ?>
+                        <a href="admin/create.php" class="nav-write" aria-label="Write">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 20h9"/>
+                                <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/>
+                            </svg>
+                            <span>Write</span>
+                        </a>
+                        <?php endif; ?>
+                        <?php if (isLoggedIn()): ?>
+                        <button class="nav-icon-btn" type="button" aria-label="Notifications">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 7h18s-3 0-3-7"/>
+                                <path d="M13.73 21a2 2 0 01-3.46 0"/>
+                            </svg>
+                        </button>
+                        <a href="profile.php" class="nav-avatar" aria-label="Profile">
+                            <?= htmlspecialchars($userInitial) ?>
+                        </a>
+                        <a href="logout.php" class="nav-logout">Logout</a>
+                        <?php endif; ?>
+                </div>
     </div>
 </header>
 
@@ -261,7 +285,7 @@ $related = $related->fetchAll();
         <!-- Featured image -->
         <?php if ($post['image']): ?>
         <div class="post-image">
-            <img src="<?= htmlspecialchars($post['image']) ?>" alt="<?= htmlspecialchars($post['title']) ?>">
+            <img src="<?= htmlspecialchars(imageUrl($post['image'])) ?>" alt="<?= htmlspecialchars($post['title']) ?>">
         </div>
         <?php endif; ?>
 
