@@ -1,6 +1,6 @@
-# 📝 DevBlog CMS
+# 🤖 AI Blogi
 
-A complete, production-ready Blog/CMS built with **PHP, MySQL, HTML, CSS & JavaScript**.
+AI Blogi is a modern Blog/CMS built with **PHP, MySQL, HTML, CSS & JavaScript**, enhanced with AI helpers for faster writing and editing.
 
 ---
 
@@ -14,14 +14,18 @@ blog-cms/
 ├── logout.php         ← Logout
 ├── db.php             ← DB connection + helpers
 ├── setup.sql          ← Optional: manual DB setup
+├── includes/
+│   └── navbar.php      ← Shared site navbar
 ├── admin/
-│   ├── index.php      ← Dashboard (stats, posts table, moderation)
+│   ├── index.php      ← Dashboard (stats, posts table)
 │   ├── create.php     ← Create & edit posts
 │   └── edit.php       ← Redirect to create.php?id=X
 └── assets/
     ├── style.css      ← Main public styles
     ├── admin.css      ← Admin-only styles
-    └── script.js      ← JS (search, reading bar, animations, share)
+    ├── script.js      ← JS (search, reading bar, animations, share)
+    └── ai_features.js ← JS (AI helpers)
+└── uploads/            ← Uploaded images
 ```
 
 ---
@@ -79,7 +83,7 @@ The default admin account is also created automatically:
 - ✅ Homepage with paginated post grid
 - ✅ Hero section for latest post
 - ✅ Single post page with reading progress bar
-- ✅ Approved comments + comment form
+- ✅ Live comments + comment form
 - ✅ Related posts
 - ✅ Category filtering
 - ✅ Search (title + excerpt)
@@ -88,12 +92,18 @@ The default admin account is also created automatically:
 
 ### Admin side
 - ✅ Secure login with hashed passwords (bcrypt)
-- ✅ Dashboard with stats (posts, views, comments, pending)
+- ✅ Dashboard with stats (posts, views, comments)
 - ✅ Create, edit, delete posts
 - ✅ Auto slug generation from title
 - ✅ Image URL preview
 - ✅ Simple editor toolbar (bold, italic, H2, link, code, quote)
-- ✅ Comment moderation (approve / delete)
+- ✅ Comment deletion
+
+### AI features
+- ✅ AI title suggestions
+- ✅ AI excerpt generation
+- ✅ AI content assist inside the editor
+- ✅ One-click prompts for tone, clarity, and expansion
 
 ---
 
@@ -112,3 +122,8 @@ The default admin account is also created automatically:
 - RSS feed (`/feed.php`)
 - SEO meta tags per post
 - Dark mode toggle
+
+---
+
+## 🧠 About AI Blogi
+AI Blogi focuses on a clean writing experience with smart AI helpers that accelerate drafting, summarizing, and polishing posts while keeping full control in the editor.
